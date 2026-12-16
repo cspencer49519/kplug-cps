@@ -1,0 +1,13 @@
+# Only the Mac app and the probe belong in this repository. Everything else in this folder stays local: radio backups
+# (they hold IDs and keys) and material from other people's software.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/app/
+!/probe/
+.DS_Store
+.build/
+build/
+*.bin
+*.rfcps

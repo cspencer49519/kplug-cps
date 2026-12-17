@@ -277,6 +277,22 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(web, "blocked")
     }
 
+    func testTheProgressBarHasItsTexts() async throws {
+        let editor = try await editor()
+        let text = try await js(editor, """
+            const app = document.querySelector('script[src*="/editor/app.js"]').src;
+            const { progressBar } = await import(new URL("../flasher/dom.js", app).href);
+            const bar = progressBar();
+            document.body.append(bar.el);
+            bar.set(1, 2);
+            await new Promise((done) => setTimeout(done, 6000));
+            return bar.el.textContent;
+            """) as? String ?? ""
+        XCTAssertTrue(text.contains("Keep the radio connected"), text)
+        XCTAssertTrue(text.contains("Waiting for the radio ("), text)
+        XCTAssertFalse(text.contains("flash."), text)
+    }
+
     func testCancellingThePickerIsNotAnError() async throws {
         let editor = try await editor()
         try await click(editor, "Read from Radio")

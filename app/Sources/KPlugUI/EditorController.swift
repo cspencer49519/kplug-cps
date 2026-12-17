@@ -17,6 +17,17 @@ final class EditorController: NSWindowController, WKNavigationDelegate, WKUIDele
     #editor .ed-head select[aria-label] { display: none !important; }
     """
 
+    /// Texts of the progress bar that the editor page lacks, added before its scripts read them.
+    private static let texts = """
+    document.addEventListener('readystatechange', () => {
+        const list = document.getElementById('i18n');
+        if (list) list.textContent = JSON.stringify({
+            'flash.stay_on_page': 'Keep the radio connected and turned on until this finishes.',
+            'flash.progress.waiting': 'Waiting for the radio ({s} s)',
+            ...JSON.parse(list.textContent) });
+    }, { once: true });
+    """
+
     init(site: URL, storage: WKWebsiteDataStore = .default()) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = storage
@@ -25,7 +36,7 @@ final class EditorController: NSWindowController, WKNavigationDelegate, WKUIDele
         config.preferences.inactiveSchedulingPolicy = .none
         let controller = config.userContentController
         let addStyle = "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = `\(Self.style)`; document.head.append(s); });"
-        for source in [RadioBridge.script, addStyle] {
+        for source in [RadioBridge.script, Self.texts, addStyle] {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         controller.addScriptMessageHandler(bridge, contentWorld: .page, name: "radio")

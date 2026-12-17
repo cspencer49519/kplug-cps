@@ -1,11 +1,12 @@
-# Only the Mac app and the probe belong in this repository. Everything else in this folder stays local: radio backups
-# (they hold IDs and keys) and material from other people's software.
+# Only the Mac app, the probe and the README's pictures belong in this repository. Everything else in this folder stays
+# local: radio backups (they hold IDs and keys) and material from other people's software.
 /*
 !/.gitignore
 !/README.md
 !/LICENSE
 !/app/
 !/probe/
+!/docs/
 .DS_Store
 .build/
 build/

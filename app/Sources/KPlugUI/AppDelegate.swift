@@ -11,7 +11,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let site = Bundle.main.url(forResource: "site", withExtension: nil) else {
             fatalError("The editor's files are missing. Build the app with build.sh.")
         }
-        let editor = EditorController(site: site)
+        let editor = EditorController(site: site, data: Bundle.main.url(forResource: "data", withExtension: nil))
         self.editor = editor
         editor.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)

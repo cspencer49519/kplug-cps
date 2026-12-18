@@ -6,20 +6,24 @@ import WebKit
 final class EditorController: NSWindowController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, NSWindowDelegate {
     let web: WKWebView
     let bridge = RadioBridge()
+    let safety = PublicSafetyBridge()
+    /// The public safety frequencies the app ships with, read the first time they're asked for.
+    private(set) lazy var publicSafety: PublicSafety? = dataFolder.flatMap { try? PublicSafety.load(from: $0) }
+    private(set) lazy var places: Places? = dataFolder.flatMap { try? Places.load(from: $0) }
+    /// Where RadioID's repeaters are kept on this Mac.
+    var radioID = RadioIDRepeaters()
+    private let dataFolder: URL?
     /// Where to save a file of this name; nil when the user cancels.
     var chooseDestination: (String) async -> URL? = { _ in nil }
     private let picker = PortPicker()
 
-    /// The website's own header, introduction and footer, and the choice between a cable and a Bluetooth radio (the
-    /// app asks itself).
-    private static let style = """
-    .site-header, .page-head, .creator-wrap, .site-footer, .skip,
-    #editor .ed-head select[aria-label] { display: none !important; }
-    """
-
-    /// Texts of the progress bar that the editor page lacks, added before its scripts read them.
-    private static let texts = """
+    /// Before the page's scripts run: the editor author's donation links come out, so that the editor finds none to add
+    /// to its messages, and the progress bar gets the texts the page lacks.
+    private static let prepare = """
     document.addEventListener('readystatechange', () => {
+        document.documentElement.removeAttribute('data-theme');
+        document.querySelectorAll('.creator-wrap, .site-footer, .support-nav, a[href*="ko-fi.com"], a[href*="boosty.to"], a[href*="throne.com"], a[href*="youtube.com"]')
+            .forEach((e) => e.remove());
         const list = document.getElementById('i18n');
         if (list) list.textContent = JSON.stringify({
             'flash.stay_on_page': 'Keep the radio connected and turned on until this finishes.',
@@ -28,23 +32,26 @@ final class EditorController: NSWindowController, WKNavigationDelegate, WKUIDele
     }, { once: true });
     """
 
-    init(site: URL, storage: WKWebsiteDataStore = .default()) {
+    init(site: URL, data: URL? = nil, storage: WKWebsiteDataStore = .default()) {
+        dataFolder = data
         let config = WKWebViewConfiguration()
         config.websiteDataStore = storage
         config.setURLSchemeHandler(SiteHandler(root: site), forURLScheme: SiteHandler.scheme)
         // A read goes on at full speed while the window is covered.
         config.preferences.inactiveSchedulingPolicy = .none
         let controller = config.userContentController
-        let addStyle = "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = `\(Self.style)`; document.head.append(s); });"
-        for source in [RadioBridge.script, Self.texts, addStyle] {
+        let addStyle = "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = `\(MacStyle.css)`; document.head.append(s); });"
+        for source in [RadioBridge.script, Self.prepare, addStyle, PublicSafetyBridge.script] {
             controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         controller.addScriptMessageHandler(bridge, contentWorld: .page, name: "radio")
+        controller.addScriptMessageHandler(safety, contentWorld: .page, name: "publicSafety")
         web = WKWebView(frame: .zero, configuration: config)
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "KPlug CPS"
+        window.contentMinSize = NSSize(width: 860, height: 520)
         window.contentView = web
         window.isReleasedWhenClosed = false
         window.center()
@@ -62,6 +69,9 @@ final class EditorController: NSWindowController, WKNavigationDelegate, WKUIDele
             panel.nameFieldStringValue = name
             return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
         }
+        safety.choose = { [weak self] in await self?.choosePublicSafety($0) }
+        safety.chooseRepeaters = { [weak self] in await self?.chooseRepeaters($0) }
+        safety.chooseDuplicates = { [weak self] in await self?.chooseDuplicates($0) }
         web.navigationDelegate = self
         web.uiDelegate = self
         window.delegate = self
